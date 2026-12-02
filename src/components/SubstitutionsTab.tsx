@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
+  ImageDown,
   Phone,
   Printer,
   UserCheck,
@@ -35,6 +36,7 @@ interface SubstitutionsTabProps {
   plan: SubstitutionPlan;
   onUpdatePlan: (plan: SubstitutionPlan) => void;
   onPrintSubstitutions: () => void;
+  onExportSubstitutionsImage: () => void;
 }
 
 interface CandidateSubstitute {
@@ -56,6 +58,7 @@ export const SubstitutionsTab: React.FC<SubstitutionsTabProps> = ({
   plan,
   onUpdatePlan,
   onPrintSubstitutions,
+  onExportSubstitutionsImage,
 }) => {
   const classMap = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
   const teacherMap = useMemo(() => new Map(teachers.map((t) => [t.id, t])), [teachers]);
@@ -202,6 +205,16 @@ export const SubstitutionsTab: React.FC<SubstitutionsTabProps> = ({
               onChange={(e) => onUpdatePlan({ ...plan, dateLabel: e.target.value })}
               className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 tabular-nums focus:border-[#1e3a8a] focus:outline-none"
             />
+
+            <button
+              type="button"
+              onClick={onExportSubstitutionsImage}
+              disabled={affectedEntries.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap"
+            >
+              <ImageDown className="h-4 w-4 text-[#d97706]" />
+              خەزنکردن وەک وێنە (PNG)
+            </button>
 
             <button
               type="button"

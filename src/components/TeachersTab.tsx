@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  FileUp,
   Phone,
   Plus,
   Search,
   Trash2,
   UserPlus,
+  Users,
   XCircle,
 } from 'lucide-react';
 import {
@@ -30,6 +32,7 @@ interface TeachersTabProps {
   assignments: LessonAssignment[];
   timeStructure: TimeStructure;
   onAddTeacher: (teacher: Teacher) => void;
+  onAddTeachersBulk: (teachers: Teacher[]) => void;
   onUpdateTeacher: (teacher: Teacher) => void;
   onDeleteTeacher: (teacherId: string) => void;
 }
@@ -45,6 +48,7 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
   assignments,
   timeStructure,
   onAddTeacher,
+  onAddTeachersBulk,
   onUpdateTeacher,
   onDeleteTeacher,
 }) => {
@@ -53,12 +57,23 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
   const [filterType, setFilterType] = useState<'all' | TeacherType>('all');
   const [paintMode, setPaintMode] = useState<'cycle' | AvailabilityStatus>('cycle');
 
-  // New teacher form state
+  // Add mode: single vs bulk
+  const [entryMode, setEntryMode] = useState<'single' | 'bulk'>('single');
+  const bulkFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Single teacher form state
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newType, setNewType] = useState<TeacherType>('permanent');
   const [newMaxDay, setNewMaxDay] = useState(5);
   const [newMaxConsec, setNewMaxConsec] = useState(3);
+
+  // Bulk teacher form state
+  const [bulkText, setBulkText] = useState('');
+  const [bulkType, setBulkType] = useState<TeacherType>('permanent');
+  const [bulkMaxDay, setBulkMaxDay] = useState(5);
+  const [bulkMaxConsec, setBulkMaxConsec] = useState(3);
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
 
   const filteredTeachers = useMemo(() => {
     return teachers.filter((t) => {
@@ -114,6 +129,102 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
     setSelectedTeacherId(t.id);
     setNewName('');
     setNewPhone('');
+  };
+
+  // Smart parser for bulk teacher lines (supports plain names, numbered lists, Excel tab-separated, comma/dash phone & type)
+  const parsedBulkPreview = useMemo(() => {
+    const existingNames = new Set(teachers.map((t) => t.name.trim().toLowerCase()));
+    const seenInBatch = new Set<string>();
+    const items: Array<{ name: string; phone: string; type: TeacherType }> = [];
+    let skippedDupCount = 0;
+
+    const lines = bulkText.split(/\r?\n/);
+    for (const rawLine of lines) {
+      let line = rawLine.trim();
+      if (!line) continue;
+
+      // Strip leading list numbering like "1.", "1-", "1)", "١.", "١-"
+      line = line.replace(/^[\d٠-٩]+\s*[.\-–—)•]\s*/, '').trim();
+      if (!line) continue;
+
+      // Split by tab, comma, Arabic comma, or semicolon
+      const parts = line
+        .split(/[\t,،;]+/)
+        .map((p) => p.replace(/^["']|["']$/g, '').trim())
+        .filter(Boolean);
+
+      if (parts.length === 0) continue;
+
+      let name = parts[0];
+      let phone = '';
+      let type: TeacherType = bulkType;
+
+      // If single column contains "name - 0750..." pattern
+      if (parts.length === 1) {
+        const dashPhoneMatch = name.match(/^(.*?)\s*[-–—]\s*([+0-9٠-٩\s]{7,})$/);
+        if (dashPhoneMatch) {
+          name = dashPhoneMatch[1].trim();
+          phone = dashPhoneMatch[2].trim();
+        }
+      } else {
+        for (let i = 1; i < parts.length; i++) {
+          const token = parts[i];
+          if (/میوان|وانەبێژ|visiting/i.test(token)) {
+            type = 'visiting';
+          } else if (/میلاک|permanent/i.test(token)) {
+            type = 'permanent';
+          } else if (/[0-9٠-٩]{6,}/.test(token.replace(/\s+/g, ''))) {
+            phone = token;
+          }
+        }
+      }
+
+      if (!name) continue;
+      // Ignore common CSV header row
+      if (/^(ناو|ناوی مامۆستا|مامۆستا|name)$/i.test(name)) continue;
+
+      const norm = name.toLowerCase();
+      if (skipDuplicates && (existingNames.has(norm) || seenInBatch.has(norm))) {
+        skippedDupCount++;
+        continue;
+      }
+
+      seenInBatch.add(norm);
+      items.push({ name, phone, type });
+    }
+
+    return { items, skippedDupCount };
+  }, [bulkText, bulkType, skipDuplicates, teachers]);
+
+  const handleCreateBulkTeachers = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (parsedBulkPreview.items.length === 0) return;
+
+    const maxDay = Math.max(1, Math.min(timeStructure.periodsPerDay, bulkMaxDay));
+    const maxConsec = Math.max(1, Math.min(timeStructure.periodsPerDay, bulkMaxConsec));
+
+    const created: Teacher[] = parsedBulkPreview.items.map((item) => ({
+      id: uid('t'),
+      name: item.name,
+      phone: item.phone,
+      type: item.type,
+      maxLessonsPerDay: maxDay,
+      maxConsecutiveLessons: maxConsec,
+      availability: {},
+    }));
+
+    onAddTeachersBulk(created);
+    setSelectedTeacherId(created[0].id);
+    setBulkText('');
+  };
+
+  const handleBulkFileUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result ?? '').replace(/^\uFEFF/, '');
+      setBulkText((prev) => (prev.trim() ? `${prev.trim()}\n${content.trim()}` : content.trim()));
+    };
+    reader.readAsText(file);
   };
 
   const handleCellClick = (teacher: Teacher, dayId: DayId, period: number) => {
@@ -174,89 +285,234 @@ export const TeachersTab: React.FC<TeachersTabProps> = ({
       {/* Right Column: Add Teacher + Searchable Directory */}
       <div className="space-y-6 xl:col-span-5">
         <section className="rounded-xl border border-slate-200 bg-white p-5">
-          <div className="flex items-center gap-2 border-b border-slate-100 pb-3.5">
-            <UserPlus className="h-5 w-5 text-[#1e3a8a]" />
-            <h2 className="text-base font-bold text-slate-900">زیادکردنی مامۆستای نوێ</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-3.5">
+            <div className="flex items-center gap-2">
+              {entryMode === 'single' ? (
+                <UserPlus className="h-5 w-5 text-[#1e3a8a]" />
+              ) : (
+                <Users className="h-5 w-5 text-[#1e3a8a]" />
+              )}
+              <h2 className="text-base font-bold text-slate-900">زیادکردنی مامۆستا</h2>
+            </div>
+
+            {/* Single vs Bulk Segmented Mode Switch */}
+            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+              <button
+                type="button"
+                onClick={() => setEntryMode('single')}
+                className={`rounded-md px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                  entryMode === 'single'
+                    ? 'bg-white text-[#1e3a8a] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                بە تاک
+              </button>
+              <button
+                type="button"
+                onClick={() => setEntryMode('bulk')}
+                className={`rounded-md px-3 py-1 text-xs font-bold transition-colors whitespace-nowrap ${
+                  entryMode === 'bulk'
+                    ? 'bg-white text-[#1e3a8a] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                بە کۆمەڵ
+              </button>
+            </div>
           </div>
 
-          <form onSubmit={handleCreateTeacher} className="mt-4 space-y-3.5">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">ناوی تەواوی مامۆستا</label>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="بۆ نموونە: سەرباز حمد احمد"
-                required
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {entryMode === 'single' ? (
+            <form onSubmit={handleCreateTeacher} className="mt-4 space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  ژمارەی مۆبایل (بە دڵخواز)
-                </label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">ناوی تەواوی مامۆستا</label>
                 <input
-                  type="tel"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  placeholder="0750 000 0000"
-                  dir="ltr"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-left text-sm tabular-nums focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15"
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="بۆ نموونە: سەرباز حمد احمد"
+                  required
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15"
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">جۆری مامۆستا</label>
-                <select
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as TeacherType)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1e3a8a] focus:outline-none"
-                >
-                  <option value="permanent">مامۆستای میلاک</option>
-                  <option value="visiting">مامۆستای میوان / وانەبێژ</option>
-                </select>
-              </div>
-            </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    ژمارەی مۆبایل (بە دڵخواز)
+                  </label>
+                  <input
+                    type="tel"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder="0750 000 0000"
+                    dir="ltr"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-left text-sm tabular-nums focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15"
+                  />
+                </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  زۆرترین وانە لە ڕۆژێکدا
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={timeStructure.periodsPerDay}
-                  value={newMaxDay}
-                  onChange={(e) => setNewMaxDay(Number(e.target.value) || 1)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-[#1e3a8a] focus:outline-none"
-                />
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">جۆری مامۆستا</label>
+                  <select
+                    value={newType}
+                    onChange={(e) => setNewType(e.target.value as TeacherType)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#1e3a8a] focus:outline-none"
+                  >
+                    <option value="permanent">مامۆستای میلاک</option>
+                    <option value="visiting">مامۆستای میوان / وانەبێژ</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  زۆرترین وانەی بەسەریەکەوە
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={timeStructure.periodsPerDay}
-                  value={newMaxConsec}
-                  onChange={(e) => setNewMaxConsec(Number(e.target.value) || 1)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-[#1e3a8a] focus:outline-none"
-                />
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1e3a8a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#172e6e]"
-            >
-              <Plus className="h-4 w-4" />
-              زیادکردنی مامۆستا
-            </button>
-          </form>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    زۆرترین وانە لە ڕۆژێکدا
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={timeStructure.periodsPerDay}
+                    value={newMaxDay}
+                    onChange={(e) => setNewMaxDay(Number(e.target.value) || 1)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-[#1e3a8a] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    زۆرترین وانەی بەسەریەکەوە
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={timeStructure.periodsPerDay}
+                    value={newMaxConsec}
+                    onChange={(e) => setNewMaxConsec(Number(e.target.value) || 1)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-[#1e3a8a] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1e3a8a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#172e6e]"
+              >
+                <Plus className="h-4 w-4" />
+                زیادکردنی مامۆستا
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleCreateBulkTeachers} className="mt-4 space-y-3.5">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <label htmlFor="bulkTeachersInput" className="text-xs font-semibold text-slate-700">
+                    ناوی مامۆستایان (لە هەر دێڕێکدا یەک مامۆستا)
+                  </label>
+                  <input
+                    ref={bulkFileInputRef}
+                    type="file"
+                    accept=".txt,.csv,text/plain,text/csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        handleBulkFileUpload(file);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => bulkFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1e3a8a] hover:underline whitespace-nowrap"
+                  >
+                    <FileUp className="h-3.5 w-3.5" />
+                    هێنان لە فایل (TXT / CSV)
+                  </button>
+                </div>
+
+                <textarea
+                  id="bulkTeachersInput"
+                  rows={6}
+                  value={bulkText}
+                  onChange={(e) => setBulkText(e.target.value)}
+                  placeholder={`دەتوانیت ڕاستەوخۆ لە Excel یان Word کۆپی و پەیستی بکەیت:\nسەرباز حمد احمد\nناوی مامۆستا، 07500000000\nناوی مامۆستا، 07500000000، میوان`}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-relaxed focus:border-[#1e3a8a] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]/15"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  دەتوانیت تەنها ناوەکان بنووسیت، یان بە فاریزە/Tab ژمارەی مۆبایل و جۆر (میلاک / میوان) زیاد بکەیت. ژمارەدارکردنی سەرەتای دێڕ خۆکارانە لادەبرێت.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">جۆری بنەڕەتی</label>
+                  <select
+                    value={bulkType}
+                    onChange={(e) => setBulkType(e.target.value as TeacherType)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium focus:border-[#1e3a8a] focus:outline-none"
+                  >
+                    <option value="permanent">مامۆستای میلاک</option>
+                    <option value="visiting">میوان / وانەبێژ</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">زۆرترین/ڕۆژ</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={timeStructure.periodsPerDay}
+                    value={bulkMaxDay}
+                    onChange={(e) => setBulkMaxDay(Number(e.target.value) || 1)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold tabular-nums focus:border-[#1e3a8a] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">بەسەریەکەوە</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={timeStructure.periodsPerDay}
+                    value={bulkMaxConsec}
+                    onChange={(e) => setBulkMaxConsec(Number(e.target.value) || 1)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-semibold tabular-nums focus:border-[#1e3a8a] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+                <label className="inline-flex items-center gap-2 font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={skipDuplicates}
+                    onChange={(e) => setSkipDuplicates(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-[#1e3a8a]"
+                  />
+                  <span>ناوە دووبارەبووەکان لاببە</span>
+                </label>
+
+                <div className="font-semibold text-slate-700 tabular-nums">
+                  ئامادە: <span className="text-[#1e3a8a]">{toKurdishDigits(parsedBulkPreview.items.length)}</span>
+                  {parsedBulkPreview.skippedDupCount > 0 && (
+                    <span className="mr-1.5 text-amber-700">
+                      ({toKurdishDigits(parsedBulkPreview.skippedDupCount)} دووبارە)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={parsedBulkPreview.items.length === 0}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1e3a8a] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#172e6e] disabled:opacity-50"
+              >
+                <Users className="h-4 w-4" />
+                {parsedBulkPreview.items.length > 0
+                  ? `زیادکردنی ${toKurdishDigits(parsedBulkPreview.items.length)} مامۆستا بە کۆمەڵ`
+                  : 'زیادکردنی مامۆستایان بە کۆمەڵ'}
+              </button>
+            </form>
+          )}
         </section>
 
         {/* Teacher Directory */}

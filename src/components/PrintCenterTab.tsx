@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Download,
   FileSpreadsheet,
   Grid3X3,
+  ImageDown,
   LayoutGrid,
   Printer,
   Scissors,
@@ -26,6 +27,7 @@ interface PrintCenterTabProps {
   printLayout: PrintLayoutMode;
   onChangePrintLayout: (mode: PrintLayoutMode) => void;
   onTriggerPrint: () => void;
+  onExportImage: (layout: PrintLayoutMode, targetId?: string) => void;
   onExportJson: () => void;
   onExportCsv: () => void;
 }
@@ -434,9 +436,12 @@ export const PrintCenterTab: React.FC<PrintCenterTabProps> = ({
   printLayout,
   onChangePrintLayout,
   onTriggerPrint,
+  onExportImage,
   onExportJson,
   onExportCsv,
 }) => {
+  const [selectedClassTarget, setSelectedClassTarget] = useState<string>('all');
+  const [selectedTeacherTarget, setSelectedTeacherTarget] = useState<string>('all');
   const layoutCards: Array<{
     id: PrintLayoutMode;
     title: string;
@@ -499,6 +504,29 @@ export const PrintCenterTab: React.FC<PrintCenterTabProps> = ({
 
             <button
               type="button"
+              onClick={() => {
+                if (printLayout === 'classes-one' || printLayout === 'classes-two') {
+                  onExportImage(
+                    printLayout,
+                    selectedClassTarget === 'all' ? undefined : selectedClassTarget
+                  );
+                } else if (printLayout === 'teacher-slips') {
+                  onExportImage(
+                    printLayout,
+                    selectedTeacherTarget === 'all' ? undefined : selectedTeacherTarget
+                  );
+                } else {
+                  onExportImage(printLayout);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap"
+            >
+              <ImageDown className="h-4 w-4 text-[#d97706]" />
+              خەزنکردن وەک وێنە (PNG)
+            </button>
+
+            <button
+              type="button"
               onClick={onExportCsv}
               className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
             >
@@ -516,6 +544,42 @@ export const PrintCenterTab: React.FC<PrintCenterTabProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Optional target picker for PNG export when viewing classes or teacher slips */}
+        {(printLayout === 'classes-one' ||
+          printLayout === 'classes-two' ||
+          printLayout === 'teacher-slips') && (
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+            <span className="font-semibold text-slate-700">مەودای خەزنکردنی وێنە (PNG):</span>
+            {printLayout === 'teacher-slips' ? (
+              <select
+                value={selectedTeacherTarget}
+                onChange={(e) => setSelectedTeacherTarget(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-[#1e3a8a] focus:outline-none"
+              >
+                <option value="all">هەموو مامۆستایان لە یەک وێنەدا</option>
+                {state.teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    تەنها خشتەی: {t.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={selectedClassTarget}
+                onChange={(e) => setSelectedClassTarget(e.target.value)}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-[#1e3a8a] focus:outline-none"
+              >
+                <option value="all">هەموو پۆلەکان لە یەک وێنەدا</option>
+                {state.classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    تەنها خشتەی: {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
 
         {/* Layout Selector Grid */}
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">

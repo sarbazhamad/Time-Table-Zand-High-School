@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Grid3X3,
+  ImageDown,
   Info,
   Lock,
   LockOpen,
@@ -60,6 +61,9 @@ interface TimetableWorkspaceTabProps {
   onLockAll: (locked: boolean) => void;
   onClassSwapOrMove: (sourceEntryId: string, targetDayId: DayId, targetPeriod: number) => void;
   onTeacherMoveOrSwap: (sourceEntryId: string, targetDayId: DayId, targetPeriod: number) => void;
+  onExportClassImage: (classId: string) => void;
+  onExportTeacherImage: (teacherId: string) => void;
+  onExportMasterWallImage: () => void;
 }
 
 export const TimetableWorkspaceTab: React.FC<TimetableWorkspaceTabProps> = ({
@@ -79,6 +83,9 @@ export const TimetableWorkspaceTab: React.FC<TimetableWorkspaceTabProps> = ({
   onLockAll,
   onClassSwapOrMove,
   onTeacherMoveOrSwap,
+  onExportClassImage,
+  onExportTeacherImage,
+  onExportMasterWallImage,
 }) => {
   const [viewMode, setViewMode] = useState<TimetableViewMode>('class');
   const [selectedClassId, setSelectedClassId] = useState<string>(classes[0]?.id ?? '');
@@ -489,15 +496,27 @@ export const TimetableWorkspaceTab: React.FC<TimetableWorkspaceTabProps> = ({
               })}
             </div>
 
-            {selectedEntryId && (
-              <button
-                type="button"
-                onClick={() => setSelectedEntryId(null)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                هەڵوەشاندنەوەی هەڵبژاردن
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedEntryId && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntryId(null)}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  هەڵوەشاندنەوەی هەڵبژاردن
+                </button>
+              )}
+              {activeClass && (
+                <button
+                  type="button"
+                  onClick={() => onExportClassImage(activeClass.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap"
+                >
+                  <ImageDown className="h-3.5 w-3.5 text-[#d97706]" />
+                  خەزنکردن وەک وێنە (PNG)
+                </button>
+              )}
+            </div>
           </div>
 
           {!activeClass ? (
@@ -705,6 +724,14 @@ export const TimetableWorkspaceTab: React.FC<TimetableWorkspaceTabProps> = ({
                     {toKurdishDigits(teacherDayGaps.size)}
                   </strong>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onExportTeacherImage(activeTeacher.id)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100 whitespace-nowrap"
+                >
+                  <ImageDown className="h-3.5 w-3.5 text-[#d97706]" />
+                  خەزنکردن وەک وێنە (PNG)
+                </button>
               </div>
             )}
           </div>
@@ -876,6 +903,16 @@ export const TimetableWorkspaceTab: React.FC<TimetableWorkspaceTabProps> = ({
                   </option>
                 ))}
               </select>
+
+              <button
+                type="button"
+                onClick={onExportMasterWallImage}
+                disabled={classes.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-50 whitespace-nowrap"
+              >
+                <ImageDown className="h-3.5 w-3.5 text-[#d97706]" />
+                خەزنکردن وەک وێنە (PNG)
+              </button>
             </div>
           </div>
 

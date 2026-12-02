@@ -2,9 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
-  Menu,
-  Printer,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -33,7 +30,15 @@ import {
   evaluateScheduleStats,
   generateSmartTimetable,
 } from './utils/scheduler';
-import { Sidebar } from './components/Sidebar';
+import {
+  exportAllClassesPng,
+  exportAllTeachersPng,
+  exportClassTimetablePng,
+  exportMasterWallPng,
+  exportSubstitutionsPng,
+  exportTeacherTimetablePng,
+} from './utils/exportImage';
+import { TopNav } from './components/TopNav';
 import { DashboardTab } from './components/DashboardTab';
 import { ClassesTab } from './components/ClassesTab';
 import { TeachersTab } from './components/TeachersTab';
@@ -41,6 +46,7 @@ import { SubjectsAssignmentsTab } from './components/SubjectsAssignmentsTab';
 import { TimetableWorkspaceTab } from './components/TimetableWorkspaceTab';
 import { SubstitutionsTab } from './components/SubstitutionsTab';
 import { PrintCenterTab, PrintableDocument } from './components/PrintCenterTab';
+import { OfflineIndicator } from './components/PWAControls';
 
 const STORAGE_KEY = 'khashtasaz_kurdistan_timetable_v3';
 const PREV_STORAGE_KEY = 'khashtasaz_kurdistan_timetable_v2';
@@ -165,7 +171,6 @@ function loadInitialState(): AppDataState {
 export default function App() {
   const [state, setState] = useState<AppDataState>(() => loadInitialState());
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [printLayout, setPrintLayout] = useState<PrintLayoutMode>('classes-one');
 
   // Auto-scheduler progress state
@@ -335,6 +340,12 @@ export default function App() {
   const handleAddTeacher = (teacher: Teacher) => {
     setState((prev) => ({ ...prev, teachers: [...prev.teachers, teacher] }));
     showToast(`مامۆستا «${teacher.name}» زیادکرا`);
+  };
+
+  const handleAddTeachersBulk = (newTeachers: Teacher[]) => {
+    if (newTeachers.length === 0) return;
+    setState((prev) => ({ ...prev, teachers: [...prev.teachers, ...newTeachers] }));
+    showToast(`${toKurdishDigits(newTeachers.length)} مامۆستا بە سەرکەوتوویی زیادکران`);
   };
 
   const handleUpdateTeacher = (teacher: Teacher) => {
@@ -609,13 +620,104 @@ export default function App() {
     }, 120);
   };
 
+  const handleExportClassImage = async (classId: string) => {
+    try {
+      const ok = await exportClassTimetablePng(state, classId);
+      showToast(
+        ok ? 'وێنەی خشتەی پۆلەکە (PNG) بە سەرکەوتوویی خەزنکرا' : 'هیچ پۆلێک بۆ خەزنکردن نییە',
+        ok ? 'success' : 'error',
+      );
+    } catch {
+      showToast('کێشەیەک لە خەزنکردنی وێنەدا ڕوویدا', 'error');
+    }
+  };
+
+  const handleExportTeacherImage = async (teacherId: string) => {
+    try {
+      const ok = await exportTeacherTimetablePng(state, teacherId);
+      showToast(
+        ok ? 'وێنەی خشتەی مامۆستاکە (PNG) بە سەرکەوتوویی خەزنکرا' : 'هیچ مامۆستایەک بۆ خەزنکردن نییە',
+        ok ? 'success' : 'error',
+      );
+    } catch {
+      showToast('کێشەیەک لە خەزنکردنی وێنەدا ڕوویدا', 'error');
+    }
+  };
+
+  const handleExportMasterWallImage = async () => {
+    try {
+      const ok = await exportMasterWallPng(state);
+      showToast(
+        ok ? 'وێنەی خشتەی گشتی دیوار (PNG) بە سەرکەوتوویی خەزنکرا' : 'هیچ پۆلێک بۆ خەزنکردن نییە',
+        ok ? 'success' : 'error',
+      );
+    } catch {
+      showToast('کێشەیەک لە خەزنکردنی وێنەدا ڕوویدا', 'error');
+    }
+  };
+
+  const handleExportSubstitutionsImage = async () => {
+    try {
+      const ok = await exportSubstitutionsPng(state);
+      showToast(
+        ok ? 'وێنەی خشتەی جێگرەوەی ڕۆژانە (PNG) خەزنکرا' : 'هیچ وانەیەکی غایب بۆ خەزنکردن نییە',
+        ok ? 'success' : 'error',
+      );
+    } catch {
+      showToast('کێشەیەک لە خەزنکردنی وێنەدا ڕوویدا', 'error');
+    }
+  };
+
+  const handleExportPrintCenterImage = async (
+    layout: PrintLayoutMode,
+    targetId?: string,
+  ) => {
+    try {
+      let ok = false;
+      let successMsg = 'وێنەی خشتەکە (PNG) بە سەرکەوتوویی خەزنکرا';
+      let emptyMsg = 'هیچ داتایەک بۆ خەزنکردن نییە';
+
+      if (layout === 'classes-one' || layout === 'classes-two') {
+        if (targetId && targetId !== 'all') {
+          ok = await exportClassTimetablePng(state, targetId);
+          successMsg = 'وێنەی خشتەی پۆلەکە (PNG) خەزنکرا';
+        } else {
+          ok = await exportAllClassesPng(state);
+          successMsg = 'وێنەی خشتەی هەموو پۆلەکان (PNG) خەزنکرا';
+        }
+        emptyMsg = 'هیچ پۆلێک بۆ خەزنکردن نییە';
+      } else if (layout === 'teacher-slips') {
+        if (targetId && targetId !== 'all') {
+          ok = await exportTeacherTimetablePng(state, targetId);
+          successMsg = 'وێنەی خشتەی مامۆستاکە (PNG) خەزنکرا';
+        } else {
+          ok = await exportAllTeachersPng(state);
+          successMsg = 'وێنەی کارتی هەموو مامۆستایان (PNG) خەزنکرا';
+        }
+        emptyMsg = 'هیچ مامۆستایەک بۆ خەزنکردن نییە';
+      } else if (layout === 'master-wall') {
+        ok = await exportMasterWallPng(state);
+        successMsg = 'وێنەی خشتەی گشتی دیوار (PNG) خەزنکرا';
+        emptyMsg = 'هیچ پۆلێک بۆ خەزنکردن نییە';
+      } else if (layout === 'substitutions') {
+        ok = await exportSubstitutionsPng(state);
+        successMsg = 'وێنەی خشتەی جێگرەوەی ڕۆژانە (PNG) خەزنکرا';
+        emptyMsg = 'هیچ وانەیەکی غایب بۆ خەزنکردن نییە';
+      }
+
+      showToast(ok ? successMsg : emptyMsg, ok ? 'success' : 'error');
+    } catch {
+      showToast('کێشەیەک لە خەزنکردنی وێنەدا ڕوویدا', 'error');
+    }
+  };
+
   const currentTabInfo = TAB_TITLES[activeTab];
 
   return (
     <>
       {/* Main Interactive Application Shell (hidden during print) */}
-      <div className="no-print flex min-h-screen bg-slate-50 text-slate-900">
-        <Sidebar
+      <div className="no-print flex min-h-screen flex-col bg-slate-50 text-slate-900">
+        <TopNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
           branding={state.branding}
@@ -625,55 +727,23 @@ export default function App() {
             assignments: state.assignments.length,
             conflicts: stats.hardConflicts + stats.unplacedCount,
           }}
-          mobileOpen={mobileMenuOpen}
-          onCloseMobile={() => setMobileMenuOpen(false)}
+          isGenerating={isGenerating}
+          onGenerate={handleRunSmartGenerator}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Executive Top Bar — Strictly Clean Single-Row Contract */}
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className="rounded-lg border border-slate-200 p-2 text-slate-700 hover:bg-slate-50 lg:hidden"
-                aria-label="کردنەوەی لیستی بەشەکان"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <div className="min-w-0">
-                <div className="truncate text-[11px] font-medium text-slate-500">
-                  {currentTabInfo.breadcrumb}
-                </div>
-                <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">
-                  {currentTabInfo.title}
-                </h1>
-              </div>
+        {/* Main Full-Width Workspace Viewport */}
+        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-bold text-slate-900 sm:text-xl">
+                {currentTabInfo.title}
+              </h1>
+              <p className="text-xs text-slate-500">{currentTabInfo.breadcrumb}</p>
             </div>
-
-            <div className="flex shrink-0 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setActiveTab('print')}
-                className="hidden items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:inline-flex whitespace-nowrap shrink-0"
-              >
-                <Printer className="h-4 w-4 text-[#1e3a8a]" />
-                چاپکردن
-              </button>
-              <button
-                type="button"
-                onClick={handleRunSmartGenerator}
-                disabled={isGenerating}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#1e3a8a] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#172e6e] disabled:opacity-60 whitespace-nowrap shrink-0"
-              >
-                <Sparkles className="h-4 w-4 text-[#f59e0b]" />
-                {isGenerating ? 'خەریکی دروستکردنە...' : 'دروستکردنی خشتە بە زیرەکی'}
-              </button>
+            <div className="text-xs text-slate-500 tabular-nums">
+              {state.branding.schoolName || 'خوێندنگا'} · {state.branding.academicYear || '٢٠٢٥ - ٢٠٢٦'}
             </div>
-          </header>
-
-          {/* Main Workspace Viewport */}
-          <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 sm:p-6 lg:p-8">
+          </div>
             {activeTab === 'dashboard' && (
               <DashboardTab
                 state={state}
@@ -706,6 +776,7 @@ export default function App() {
                 assignments={state.assignments}
                 timeStructure={state.timeStructure}
                 onAddTeacher={handleAddTeacher}
+                onAddTeachersBulk={handleAddTeachersBulk}
                 onUpdateTeacher={handleUpdateTeacher}
                 onDeleteTeacher={handleDeleteTeacher}
               />
@@ -745,6 +816,9 @@ export default function App() {
                 onLockAll={handleLockAll}
                 onClassSwapOrMove={handleClassSwapOrMove}
                 onTeacherMoveOrSwap={handleTeacherMoveOrSwap}
+                onExportClassImage={handleExportClassImage}
+                onExportTeacherImage={handleExportTeacherImage}
+                onExportMasterWallImage={handleExportMasterWallImage}
               />
             )}
 
@@ -759,6 +833,7 @@ export default function App() {
                 plan={state.substitutionPlan}
                 onUpdatePlan={handleUpdateSubstitutionPlan}
                 onPrintSubstitutions={handlePrintSubstitutions}
+                onExportSubstitutionsImage={handleExportSubstitutionsImage}
               />
             )}
 
@@ -768,12 +843,12 @@ export default function App() {
                 printLayout={printLayout}
                 onChangePrintLayout={setPrintLayout}
                 onTriggerPrint={handleTriggerPrint}
+                onExportImage={handleExportPrintCenterImage}
                 onExportJson={handleExportJson}
                 onExportCsv={handleExportCsv}
               />
             )}
           </main>
-        </div>
 
         {/* Toast Notification */}
         {toast && (
@@ -835,6 +910,9 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {/* Offline Connectivity Status Indicator */}
+      <OfflineIndicator />
 
       {/* Print-Only Dedicated Document Surface */}
       <div className="print-only hidden">
