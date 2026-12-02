@@ -75,13 +75,20 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 text-right shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  دابەزاندنی «خشتەساز» وەک ئەپ (بەبێ ئینتەرنێت)
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  دوای دابەزاندن، هەموو خشتە و زانیارییەکان بەبێ ئینتەرنێت لەسەر ئامێرەکەت کار دەکەن
-                </p>
+              <div className="flex items-center gap-3">
+                <img
+                  src="/pwa-192x192.png"
+                  alt="خشتەساز"
+                  className="h-11 w-11 shrink-0 rounded-xl object-cover shadow-xs"
+                />
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    دابەزاندنی «خشتەساز» وەک ئەپ (بەبێ ئینتەرنێت)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    دوای دابەزاندن، هەموو خشتە و زانیارییەکان بەبێ ئینتەرنێت لەسەر ئامێرەکەت کار دەکەن
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

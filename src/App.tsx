@@ -47,6 +47,7 @@ import { TimetableWorkspaceTab } from './components/TimetableWorkspaceTab';
 import { SubstitutionsTab } from './components/SubstitutionsTab';
 import { PrintCenterTab, PrintableDocument } from './components/PrintCenterTab';
 import { OfflineIndicator } from './components/PWAControls';
+import { AppIntro } from './components/AppIntro';
 
 const STORAGE_KEY = 'khashtasaz_kurdistan_timetable_v3';
 const PREV_STORAGE_KEY = 'khashtasaz_kurdistan_timetable_v2';
@@ -169,6 +170,7 @@ function loadInitialState(): AppDataState {
 }
 
 export default function App() {
+  const [showIntro, setShowIntro] = useState(true);
   const [state, setState] = useState<AppDataState>(() => loadInitialState());
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [printLayout, setPrintLayout] = useState<PrintLayoutMode>('classes-one');
@@ -715,6 +717,14 @@ export default function App() {
 
   return (
     <>
+      {showIntro && (
+        <AppIntro
+          schoolName={state.branding.schoolName}
+          directorate={state.branding.directorate}
+          onComplete={() => setShowIntro(false)}
+        />
+      )}
+
       {/* Main Interactive Application Shell (hidden during print) */}
       <div className="no-print flex min-h-screen flex-col bg-slate-50 text-slate-900">
         <TopNav
